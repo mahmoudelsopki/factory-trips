@@ -159,7 +159,11 @@
     if(!n) return;
     var c = Number(cost)||0;
     var list = loadFactories();
-    var ex = findFactory(n);
+    var ln = n.toLowerCase();
+    var ex = null;
+    for(var i=0;i<list.length;i++){
+      if(String(list[i].name).trim().toLowerCase() === ln){ ex = list[i]; break; }
+    }
     if(ex){
       if(Number(ex.cost) !== c) ex.cost = c;
     } else {
