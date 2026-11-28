@@ -104,7 +104,7 @@
       <span>Total</span><span id="totalVal"></span>
     </div>
     <button type="button" class="btn-primary" id="exportBtn">Export month to Excel</button>
-    <div class="hint">Exports a real .xlsx file: one row per day (Date, Factory 1, Cost 1, Factory 2, Cost 2, Day total) and a TOTAL row at the end.</div>
+    <div class="hint">Exports a formatted .xlsx file: title, styled header, one row per day (Date, Factory 1, Cost 1, Factory 2, Cost 2, Day total) and a bold TOTAL row at the end.</div>
   </div>
 
   <div class="card">
@@ -119,7 +119,7 @@
   </div>
 </main>
 <div class="toast" id="toast"></div>
-<script src="xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script>
 (function(){
   "use strict";
@@ -336,22 +336,80 @@
   document.getElementById("exportBtn").addEventListener("click", function(){
     var list = monthEntries();
     if(!list.length){ toast("Nothing to export for this month"); return; }
-    var header = ["Date","Factory 1","Cost 1 (EGP)","Factory 2","Cost 2 (EGP)","Day Total (EGP)"];
-    var rows = [header];
+    var m = monthEl.value;
+    var monthName = new Date(m + "-02T00:00:00").toLocaleString("en-US", {month:"long", year:"numeric"});
+    var wb = new ExcelJS.Workbook();
+    var ws = wb.addWorksheet(m);
+    ws.columns = [
+      {key:"date",  width:12},
+      {key:"f1",    width:24},
+      {key:"c1",    width:14},
+      {key:"f2",    width:24},
+      {key:"c2",    width:14},
+      {key:"total", width:16}
+    ];
+    var navy = "FF0F4C81", light = "FFF2F6FA", gray = "FFE9EEF3";
+    var thin = {style:"thin", color:{argb:"FFB9C6D0"}};
+    var border = {top:thin, left:thin, bottom:thin, right:thin};
+    var money = '#,##0.00 "EGP"';
+
+    // Title
+    ws.mergeCells("A1:F1");
+    var title = ws.getCell("A1");
+    title.value = "Factory Trips - " + monthName;
+    title.font = {bold:true, size:14, color:{argb:navy}};
+    title.alignment = {horizontal:"center", vertical:"middle"};
+    ws.getRow(1).height = 24;
+
+    // Header
+    var header = ws.addRow(["Date","Factory 1","Cost 1","Factory 2","Cost 2","Day Total"]);
+    header.height = 20;
+    header.eachCell(function(cell){
+      cell.font = {bold:true, color:{argb:"FFFFFFFF"}};
+      cell.fill = {type:"pattern", pattern:"solid", fgColor:{argb:navy}};
+      cell.alignment = {horizontal:"center", vertical:"middle"};
+      cell.border = border;
+    });
+
+    // Data rows
     var total = 0;
-    list.forEach(function(e){
+    list.forEach(function(e, i){
       var c1 = Number(e.cost1)||0, c2 = Number(e.cost2)||0;
       var day = c1 + c2;
       total += day;
-      rows.push([e.date, e.factory1||"", c1, e.factory2||"", e.factory2 ? c2 : "", day]);
+      var row = ws.addRow([e.date, e.factory1||"", c1, e.factory2||"", e.factory2 ? c2 : "", day]);
+      row.eachCell(function(cell, col){
+        cell.border = border;
+        if(col === 3 || col === 5 || col === 6){
+          cell.numFmt = money;
+          cell.alignment = {horizontal:"right"};
+        }
+        if(i % 2 === 1) cell.fill = {type:"pattern", pattern:"solid", fgColor:{argb:gray}};
+      });
     });
-    rows.push(["","","","","TOTAL", total]);
-    var ws = XLSX.utils.aoa_to_sheet(rows);
-    ws["!cols"] = [{wch:12},{wch:24},{wch:12},{wch:24},{wch:12},{wch:14}];
-    var wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, monthEl.value);
-    XLSX.writeFile(wb, "factory-trips-" + monthEl.value + ".xlsx");
-    toast("Excel exported");
+
+    // Totals row
+    var trow = ws.addRow(["", "", "", "", "TOTAL", total]);
+    trow.height = 20;
+    trow.eachCell(function(cell, col){
+      cell.font = {bold:true};
+      cell.fill = {type:"pattern", pattern:"solid", fgColor:{argb:light}};
+      cell.border = border;
+      if(col === 6){ cell.numFmt = money; cell.alignment = {horizontal:"right"}; }
+      if(col === 5){ cell.alignment = {horizontal:"right"}; }
+    });
+
+    ws.views = [{state:"frozen", ySplit:2}];
+
+    wb.xlsx.writeBuffer().then(function(buf){
+      var blob = new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "factory-trips-" + m + ".xlsx";
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      toast("Excel exported");
+    }).catch(function(){ toast("Export failed"); });
   });
 
   document.getElementById("backupBtn").addEventListener("click", function(){
