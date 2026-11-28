@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f4c81">
+<title>Factory Trips</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#17222b; --muted:#667480;
+    --accent:#0f4c81; --accent-ink:#ffffff; --danger:#b3261e; --line:#e2e8ee;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+       background:var(--bg);color:var(--ink);-webkit-text-size-adjust:100%}
+  header{background:var(--accent);color:var(--accent-ink);padding:18px 16px 14px;
+         position:sticky;top:0;z-index:10}
+  header h1{margin:0;font-size:20px;font-weight:700}
+  header .sub{font-size:12px;opacity:.85;margin-top:2px}
+  main{max-width:560px;margin:0 auto;padding:14px 14px 90px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+        padding:14px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:15px;color:var(--muted);font-weight:600;
+           text-transform:uppercase;letter-spacing:.4px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+  input,select{width:100%;padding:11px 12px;font-size:16px;border:1px solid var(--line);
+               border-radius:10px;background:#fbfcfd;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid var(--accent);outline-offset:0}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  button{cursor:pointer;border:0;border-radius:10px;font-size:16px;padding:12px 14px;font-weight:600}
+  .btn-primary{background:var(--accent);color:var(--accent-ink);width:100%;margin-top:14px}
+  .btn-secondary{background:#eef3f7;color:var(--accent);width:100%;margin-top:8px}
+  .btn-link{background:none;color:var(--danger);font-size:13px;padding:4px 8px;font-weight:500}
+  .btn-edit{background:none;color:var(--accent);font-size:13px;padding:4px 8px;font-weight:500}
+  .entry{display:flex;align-items:center;justify-content:space-between;gap:8px;
+         padding:10px 0;border-top:1px solid var(--line)}
+  .entry:first-of-type{border-top:0}
+  .entry .when{font-size:13px;color:var(--muted);min-width:86px}
+  .entry .what{flex:1;font-size:14px}
+  .entry .what .fact{font-weight:600}
+  .entry .amt{font-size:14px;font-weight:600;white-space:nowrap}
+  .monthbar{display:flex;gap:10px;align-items:center}
+  .monthbar input{flex:1}
+  .total-line{display:flex;justify-content:space-between;font-size:16px;font-weight:700;
+              padding-top:10px;margin-top:6px;border-top:2px solid var(--line)}
+  .empty{font-size:14px;color:var(--muted);text-align:center;padding:16px 4px}
+  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);
+         background:#17222b;color:#fff;padding:11px 18px;border-radius:24px;font-size:14px;
+         opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  .offline-pill{display:none;font-size:11px;background:#ffffff33;padding:2px 8px;border-radius:10px;margin-left:8px}
+  .offline .offline-pill{display:inline-block}
+  details{margin-top:6px}
+  summary{font-size:13px;color:var(--accent);cursor:pointer;font-weight:600}
+  #restoreFile{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Factory Trips <span class="offline-pill" id="offlinePill">Offline</span></h1>
+  <div class="sub">Daily transport cost log</div>
+</header>
+<main>
+  <div class="card">
+    <h2 id="formTitle">Add a day</h2>
+    <form id="tripForm" autocomplete="off">
+      <label for="date">Date</label>
+      <input type="date" id="date" required>
+      <label for="factory1">Factory 1</label>
+      <input type="text" id="factory1" placeholder="Factory name" required>
+      <label for="cost1">Transport cost 1 (EGP)</label>
+      <input type="number" id="cost1" inputmode="decimal" min="0" step="any" placeholder="0" required>
+      <div class="row2">
+        <div>
+          <label for="factory2">Factory 2 (optional)</label>
+          <input type="text" id="factory2" placeholder="Factory name">
+        </div>
+        <div>
+          <label for="cost2">Cost 2 (EGP)</label>
+          <input type="number" id="cost2" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+      </div>
+      <button type="submit" class="btn-primary" id="saveBtn">Save day</button>
+      <button type="button" class="btn-secondary" id="cancelEditBtn" style="display:none">Cancel edit</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Monthly log</h2>
+    <div class="monthbar">
+      <label for="month" style="margin:0">Month</label>
+      <input type="month" id="month">
+    </div>
+    <div id="entries"></div>
+    <div class="total-line" id="totalLine" style="display:none">
+      <span>Total</span><span id="totalVal"></span>
+    </div>
+    <button type="button" class="btn-primary" id="exportBtn">Export month to Excel</button>
+    <div class="hint">Exports a real .xlsx file: one row per day (Date, Factory 1, Cost 1, Factory 2, Cost 2, Day total) and a TOTAL row at the end.</div>
+  </div>
+
+  <div class="card">
+    <h2>Backup</h2>
+    <details>
+      <summary>Backup &amp; restore</summary>
+      <button type="button" class="btn-secondary" id="backupBtn">Download backup (JSON)</button>
+      <button type="button" class="btn-secondary" id="restoreBtn">Restore from backup</button>
+      <input type="file" id="restoreFile" accept="application/json,.json">
+      <div class="hint">Data lives only on this phone. Download a backup before clearing browser data or changing phones.</div>
+    </details>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script src="xlsx.full.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var KEY = "factoryTrips.v1";
+  var editingId = null;
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    }catch(e){ return []; }
+  }
+  function save(entries){ localStorage.setItem(KEY, JSON.stringify(entries)); }
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+  function fmt(n){
+    var v = Number(n)||0;
+    return v.toLocaleString("en-EG",{minimumFractionDigits:0, maximumFractionDigits:2}) + " EGP";
+  }
+  function todayStr(){
+    var d = new Date();
+    var m = String(d.getMonth()+1).padStart(2,"0");
+    var day = String(d.getDate()).padStart(2,"0");
+    return d.getFullYear()+"-"+m+"-"+day;
+  }
+  function toast(msg){
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("show");
+    setTimeout(function(){ t.classList.remove("show"); }, 2200);
+  }
+
+  var form = document.getElementById("tripForm");
+  var dateEl = document.getElementById("date");
+  var f1El = document.getElementById("factory1");
+  var c1El = document.getElementById("cost1");
+  var f2El = document.getElementById("factory2");
+  var c2El = document.getElementById("cost2");
+  var monthEl = document.getElementById("month");
+  var saveBtn = document.getElementById("saveBtn");
+  var cancelBtn = document.getElementById("cancelEditBtn");
+  var formTitle = document.getElementById("formTitle");
+
+  dateEl.value = todayStr();
+  monthEl.value = todayStr().slice(0,7);
+
+  function monthEntries(){
+    var m = monthEl.value;
+    return load().filter(function(e){ return e.date && e.date.slice(0,7) === m; })
+                 .sort(function(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+
+  function render(){
+    var list = monthEntries();
+    var box = document.getElementById("entries");
+    box.innerHTML = "";
+    var total = 0;
+    if(list.length === 0){
+      box.innerHTML = '<div class="empty">No days logged for this month yet.</div>';
+    }
+    list.forEach(function(e){
+      var c1 = Number(e.cost1)||0, c2 = Number(e.cost2)||0;
+      var dayTotal = c1 + c2;
+      total += dayTotal;
+      var div = document.createElement("div");
+      div.className = "entry";
+      var when = document.createElement("div");
+      when.className = "when";
+      when.textContent = e.date;
+      var what = document.createElement("div");
+      what.className = "what";
+      var line = '<span class="fact"></span>';
+      what.innerHTML = line;
+      what.querySelector(".fact").textContent = e.factory1 + " (" + fmt(c1) + ")";
+      if(e.factory2){
+        var s = document.createElement("div");
+        s.textContent = e.factory2 + " (" + fmt(c2) + ")";
+        what.appendChild(s);
+      }
+      var amt = document.createElement("div");
+      amt.className = "amt";
+      amt.textContent = fmt(dayTotal);
+      var actions = document.createElement("div");
+      var edit = document.createElement("button");
+      edit.type = "button"; edit.className = "btn-edit"; edit.textContent = "Edit";
+      edit.addEventListener("click", function(){ startEdit(e.id); });
+      var del = document.createElement("button");
+      del.type = "button"; del.className = "btn-link"; del.textContent = "Delete";
+      del.addEventListener("click", function(){ removeEntry(e.id); });
+      actions.appendChild(edit); actions.appendChild(del);
+      div.appendChild(when); div.appendChild(what); div.appendChild(amt); div.appendChild(actions);
+      box.appendChild(div);
+    });
+    var tl = document.getElementById("totalLine");
+    if(list.length){
+      tl.style.display = "flex";
+      document.getElementById("totalVal").textContent = fmt(total);
+    } else {
+      tl.style.display = "none";
+    }
+  }
+
+  function resetForm(){
+    editingId = null;
+    formTitle.textContent = "Add a day";
+    saveBtn.textContent = "Save day";
+    cancelBtn.style.display = "none";
+    f1El.value = ""; c1El.value = ""; f2El.value = ""; c2El.value = "";
+    dateEl.value = todayStr();
+  }
+
+  function startEdit(id){
+    var e = load().find(function(x){ return x.id === id; });
+    if(!e) return;
+    editingId = id;
+    dateEl.value = e.date;
+    f1El.value = e.factory1 || "";
+    c1El.value = (e.cost1 === 0 || e.cost1) ? e.cost1 : "";
+    f2El.value = e.factory2 || "";
+    c2El.value = (e.cost2 === 0 || e.cost2) ? e.cost2 : "";
+    formTitle.textContent = "Edit day";
+    saveBtn.textContent = "Update day";
+    cancelBtn.style.display = "block";
+    window.scrollTo({top:0, behavior:"smooth"});
+  }
+
+  function removeEntry(id){
+    save(load().filter(function(x){ return x.id !== id; }));
+    render();
+    toast("Day deleted");
+  }
+
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var date = dateEl.value;
+    var f1 = f1El.value.trim();
+    var c1 = parseFloat(c1El.value);
+    var f2 = f2El.value.trim();
+    var c2 = c2El.value === "" ? 0 : parseFloat(c2El.value);
+    if(!date){ toast("Pick a date"); return; }
+    if(!f1){ toast("Enter factory 1"); return; }
+    if(isNaN(c1) || c1 < 0){ toast("Enter a valid cost 1"); return; }
+    if(f2 && (isNaN(c2) || c2 < 0)){ toast("Enter a valid cost 2"); return; }
+    if(!f2){ f2 = ""; c2 = 0; }
+    var entries = load();
+    if(editingId){
+      var i = entries.findIndex(function(x){ return x.id === editingId; });
+      if(i >= 0) entries[i] = {id:editingId, date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2};
+      toast("Day updated");
+    } else {
+      entries.push({id:uid(), date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2});
+      toast("Day saved");
+    }
+    save(entries);
+    monthEl.value = date.slice(0,7);
+    resetForm();
+    render();
+  });
+
+  cancelBtn.addEventListener("click", resetForm);
+  monthEl.addEventListener("change", render);
+
+  document.getElementById("exportBtn").addEventListener("click", function(){
+    var list = monthEntries();
+    if(!list.length){ toast("Nothing to export for this month"); return; }
+    var header = ["Date","Factory 1","Cost 1 (EGP)","Factory 2","Cost 2 (EGP)","Day Total (EGP)"];
+    var rows = [header];
+    var total = 0;
+    list.forEach(function(e){
+      var c1 = Number(e.cost1)||0, c2 = Number(e.cost2)||0;
+      var day = c1 + c2;
+      total += day;
+      rows.push([e.date, e.factory1||"", c1, e.factory2||"", e.factory2 ? c2 : "", day]);
+    });
+    rows.push(["","","","","TOTAL", total]);
+    var ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [{wch:12},{wch:24},{wch:12},{wch:24},{wch:12},{wch:14}];
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, monthEl.value);
+    XLSX.writeFile(wb, "factory-trips-" + monthEl.value + ".xlsx");
+    toast("Excel exported");
+  });
+
+  document.getElementById("backupBtn").addEventListener("click", function(){
+    var blob = new Blob([JSON.stringify(load(), null, 2)], {type:"application/json"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "factory-trips-backup.json";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    toast("Backup downloaded");
+  });
+
+  document.getElementById("restoreBtn").addEventListener("click", function(){
+    document.getElementById("restoreFile").click();
+  });
+  document.getElementById("restoreFile").addEventListener("change", function(ev){
+    var file = ev.target.files && ev.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try{
+        var arr = JSON.parse(reader.result);
+        if(!Array.isArray(arr)) throw new Error("bad file");
+        arr = arr.filter(function(e){ return e && e.date && e.factory1; });
+        save(arr);
+        render();
+        toast("Backup restored (" + arr.length + " days)");
+      }catch(e){ toast("Could not read backup file"); }
+      ev.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+
+  function updateOffline(){
+    document.body.classList.toggle("offline", !navigator.onLine);
+  }
+  window.addEventListener("online", updateOffline);
+  window.addEventListener("offline", updateOffline);
+  updateOffline();
+
+  if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
