@@ -1,9 +1,9 @@
-var CACHE = "factory-trips-v2";
+var CACHE = "factory-trips-v3";
 var ASSETS = [
   "./",
   "index.html",
   "manifest.webmanifest",
-  "xlsx.full.min.js",
+  "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js",
   "icon-192.png",
   "icon-512.png",
   "icon-512-maskable.png"
