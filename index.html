@@ -73,13 +73,14 @@
       <label for="date">Date</label>
       <input type="date" id="date" required>
       <label for="factory1">Factory 1</label>
-      <input type="text" id="factory1" placeholder="Factory name" required>
+      <input type="text" id="factory1" list="factoryList" placeholder="Factory name" required>
+      <datalist id="factoryList"></datalist>
       <label for="cost1">Transport cost 1 (EGP)</label>
       <input type="number" id="cost1" inputmode="decimal" min="0" step="any" placeholder="0" required>
       <div class="row2">
         <div>
           <label for="factory2">Factory 2 (optional)</label>
-          <input type="text" id="factory2" placeholder="Factory name">
+          <input type="text" id="factory2" list="factoryList" placeholder="Factory name">
         </div>
         <div>
           <label for="cost2">Cost 2 (EGP)</label>
@@ -88,6 +89,7 @@
       </div>
       <button type="submit" class="btn-primary" id="saveBtn">Save day</button>
       <button type="button" class="btn-secondary" id="cancelEditBtn" style="display:none">Cancel edit</button>
+      <div class="hint">Factory names are saved with their cost. Pick a saved factory and its cost fills in automatically; edit it only when it changes.</div>
     </form>
   </div>
 
@@ -122,6 +124,7 @@
 (function(){
   "use strict";
   var KEY = "factoryTrips.v1";
+  var FKEY = "factoryTrips.factories.v1";
   var editingId = null;
 
   function load(){
@@ -133,6 +136,52 @@
     }catch(e){ return []; }
   }
   function save(entries){ localStorage.setItem(KEY, JSON.stringify(entries)); }
+  function loadFactories(){
+    try{
+      var raw = localStorage.getItem(FKEY);
+      if(!raw) return [];
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    }catch(e){ return []; }
+  }
+  function saveFactories(list){ localStorage.setItem(FKEY, JSON.stringify(list)); }
+  function findFactory(name){
+    var n = (name||"").trim().toLowerCase();
+    if(!n) return null;
+    var list = loadFactories();
+    for(var i=0;i<list.length;i++){
+      if(String(list[i].name).trim().toLowerCase() === n) return list[i];
+    }
+    return null;
+  }
+  function rememberFactory(name, cost){
+    var n = (name||"").trim();
+    if(!n) return;
+    var c = Number(cost)||0;
+    var list = loadFactories();
+    var ex = findFactory(n);
+    if(ex){
+      if(Number(ex.cost) !== c) ex.cost = c;
+    } else {
+      list.push({name:n, cost:c});
+    }
+    saveFactories(list);
+    renderFactoryList();
+  }
+  function renderFactoryList(){
+    var dl = document.getElementById("factoryList");
+    dl.innerHTML = "";
+    loadFactories().forEach(function(f){
+      var o = document.createElement("option");
+      o.value = f.name;
+      o.label = fmt(f.cost);
+      dl.appendChild(o);
+    });
+  }
+  function autofillCost(factoryEl, costEl){
+    var f = findFactory(factoryEl.value);
+    if(f) costEl.value = f.cost;
+  }
   function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
   function fmt(n){
     var v = Number(n)||0;
@@ -272,11 +321,15 @@
       toast("Day saved");
     }
     save(entries);
+    rememberFactory(f1, c1);
+    if(f2) rememberFactory(f2, c2);
     monthEl.value = date.slice(0,7);
     resetForm();
     render();
   });
 
+  f1El.addEventListener("change", function(){ autofillCost(f1El, c1El); });
+  f2El.addEventListener("change", function(){ autofillCost(f2El, c2El); });
   cancelBtn.addEventListener("click", resetForm);
   monthEl.addEventListener("change", render);
 
@@ -302,7 +355,8 @@
   });
 
   document.getElementById("backupBtn").addEventListener("click", function(){
-    var blob = new Blob([JSON.stringify(load(), null, 2)], {type:"application/json"});
+    var payload = { version: 2, trips: load(), factories: loadFactories() };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "factory-trips-backup.json";
@@ -320,12 +374,18 @@
     var reader = new FileReader();
     reader.onload = function(){
       try{
-        var arr = JSON.parse(reader.result);
-        if(!Array.isArray(arr)) throw new Error("bad file");
+        var data = JSON.parse(reader.result);
+        var arr, facts;
+        if(Array.isArray(data)){ arr = data; facts = []; }
+        else if(data && Array.isArray(data.trips)){ arr = data.trips; facts = Array.isArray(data.factories) ? data.factories : []; }
+        else throw new Error("bad file");
         arr = arr.filter(function(e){ return e && e.date && e.factory1; });
+        facts = facts.filter(function(f){ return f && f.name; });
         save(arr);
+        saveFactories(facts);
+        renderFactoryList();
         render();
-        toast("Backup restored (" + arr.length + " days)");
+        toast("Backup restored (" + arr.length + " days, " + facts.length + " factories)");
       }catch(e){ toast("Could not read backup file"); }
       ev.target.value = "";
     };
@@ -343,6 +403,7 @@
     navigator.serviceWorker.register("sw.js").catch(function(){});
   }
 
+  renderFactoryList();
   render();
 })();
 </script>
