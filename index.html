@@ -44,8 +44,6 @@
   .entry .what{flex:1;font-size:14px}
   .entry .what .fact{font-weight:600}
   .entry .amt{font-size:14px;font-weight:600;white-space:nowrap}
-  .monthbar{display:flex;gap:10px;align-items:center}
-  .monthbar input{flex:1}
   .total-line{display:flex;justify-content:space-between;font-size:16px;font-weight:700;
               padding-top:10px;margin-top:6px;border-top:2px solid var(--line)}
   .empty{font-size:14px;color:var(--muted);text-align:center;padding:16px 4px}
@@ -87,6 +85,8 @@
           <input type="number" id="cost2" inputmode="decimal" min="0" step="any" placeholder="0">
         </div>
       </div>
+      <label for="notes">Notes (optional)</label>
+      <input type="text" id="notes" placeholder="Anything about today">
       <button type="submit" class="btn-primary" id="saveBtn">Save day</button>
       <button type="button" class="btn-secondary" id="cancelEditBtn" style="display:none">Cancel edit</button>
       <div class="hint">Factory names are saved with their cost. Pick a saved factory and its cost fills in automatically; edit it only when it changes.</div>
@@ -94,17 +94,23 @@
   </div>
 
   <div class="card">
-    <h2>Monthly log</h2>
-    <div class="monthbar">
-      <label for="month" style="margin:0">Month</label>
-      <input type="month" id="month">
+    <h2>Log</h2>
+    <div class="row2">
+      <div>
+        <label for="fromDate" style="margin-top:0">From</label>
+        <input type="date" id="fromDate">
+      </div>
+      <div>
+        <label for="toDate" style="margin-top:0">To</label>
+        <input type="date" id="toDate">
+      </div>
     </div>
     <div id="entries"></div>
     <div class="total-line" id="totalLine" style="display:none">
       <span>Total</span><span id="totalVal"></span>
     </div>
-    <button type="button" class="btn-primary" id="exportBtn">Export month to Excel</button>
-    <div class="hint">Exports a formatted .xlsx file: title, styled header, one row per day (Date, Factory 1, Cost 1, Factory 2, Cost 2, Day total) and a bold TOTAL row at the end.</div>
+    <button type="button" class="btn-primary" id="exportBtn">Export to Excel</button>
+    <div class="hint">Pick any start and end date, then export. The .xlsx file has a title, styled header, one row per day (Date, Factory 1, Cost 1, Factory 2, Cost 2, Day total, Notes) and a bold TOTAL row at the end.</div>
   </div>
 
   <div class="card">
@@ -209,27 +215,35 @@
   var c1El = document.getElementById("cost1");
   var f2El = document.getElementById("factory2");
   var c2El = document.getElementById("cost2");
-  var monthEl = document.getElementById("month");
+  var notesEl = document.getElementById("notes");
+  var fromEl = document.getElementById("fromDate");
+  var toEl = document.getElementById("toDate");
   var saveBtn = document.getElementById("saveBtn");
   var cancelBtn = document.getElementById("cancelEditBtn");
   var formTitle = document.getElementById("formTitle");
 
   dateEl.value = todayStr();
-  monthEl.value = todayStr().slice(0,7);
+  fromEl.value = todayStr().slice(0,7) + "-01";
+  toEl.value = todayStr();
 
-  function monthEntries(){
-    var m = monthEl.value;
-    return load().filter(function(e){ return e.date && e.date.slice(0,7) === m; })
-                 .sort(function(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  function rangeEntries(){
+    var from = fromEl.value, to = toEl.value;
+    if(from && to && from > to){ var tmp = from; from = to; to = tmp; fromEl.value = from; toEl.value = to; }
+    return load().filter(function(e){
+      if(!e.date) return false;
+      if(from && e.date < from) return false;
+      if(to && e.date > to) return false;
+      return true;
+    }).sort(function(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
 
   function render(){
-    var list = monthEntries();
+    var list = rangeEntries();
     var box = document.getElementById("entries");
     box.innerHTML = "";
     var total = 0;
     if(list.length === 0){
-      box.innerHTML = '<div class="empty">No days logged for this month yet.</div>';
+      box.innerHTML = '<div class="empty">No days logged in this period yet.</div>';
     }
     list.forEach(function(e){
       var c1 = Number(e.cost1)||0, c2 = Number(e.cost2)||0;
@@ -249,6 +263,13 @@
         var s = document.createElement("div");
         s.textContent = e.factory2 + " (" + fmt(c2) + ")";
         what.appendChild(s);
+      }
+      if(e.notes){
+        var n = document.createElement("div");
+        n.style.color = "var(--muted)";
+        n.style.fontSize = "13px";
+        n.textContent = e.notes;
+        what.appendChild(n);
       }
       var amt = document.createElement("div");
       amt.className = "amt";
@@ -278,7 +299,7 @@
     formTitle.textContent = "Add a day";
     saveBtn.textContent = "Save day";
     cancelBtn.style.display = "none";
-    f1El.value = ""; c1El.value = ""; f2El.value = ""; c2El.value = "";
+    f1El.value = ""; c1El.value = ""; f2El.value = ""; c2El.value = ""; notesEl.value = "";
     dateEl.value = todayStr();
   }
 
@@ -291,6 +312,7 @@
     c1El.value = (e.cost1 === 0 || e.cost1) ? e.cost1 : "";
     f2El.value = e.factory2 || "";
     c2El.value = (e.cost2 === 0 || e.cost2) ? e.cost2 : "";
+    notesEl.value = e.notes || "";
     formTitle.textContent = "Edit day";
     saveBtn.textContent = "Update day";
     cancelBtn.style.display = "block";
@@ -310,6 +332,7 @@
     var c1 = parseFloat(c1El.value);
     var f2 = f2El.value.trim();
     var c2 = c2El.value === "" ? 0 : parseFloat(c2El.value);
+    var notes = notesEl.value.trim();
     if(!date){ toast("Pick a date"); return; }
     if(!f1){ toast("Enter factory 1"); return; }
     if(isNaN(c1) || c1 < 0){ toast("Enter a valid cost 1"); return; }
@@ -318,16 +341,17 @@
     var entries = load();
     if(editingId){
       var i = entries.findIndex(function(x){ return x.id === editingId; });
-      if(i >= 0) entries[i] = {id:editingId, date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2};
+      if(i >= 0) entries[i] = {id:editingId, date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2, notes:notes};
       toast("Day updated");
     } else {
-      entries.push({id:uid(), date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2});
+      entries.push({id:uid(), date:date, factory1:f1, cost1:c1, factory2:f2, cost2:c2, notes:notes});
       toast("Day saved");
     }
     save(entries);
     rememberFactory(f1, c1);
     if(f2) rememberFactory(f2, c2);
-    monthEl.value = date.slice(0,7);
+    if(!fromEl.value || date < fromEl.value) fromEl.value = date;
+    if(!toEl.value || date > toEl.value) toEl.value = date;
     resetForm();
     render();
   });
@@ -335,22 +359,30 @@
   f1El.addEventListener("change", function(){ autofillCost(f1El, c1El); });
   f2El.addEventListener("change", function(){ autofillCost(f2El, c2El); });
   cancelBtn.addEventListener("click", resetForm);
-  monthEl.addEventListener("change", render);
+  fromEl.addEventListener("change", render);
+  toEl.addEventListener("change", render);
+
+  function niceDate(iso){
+    return new Date(iso + "T00:00:00").toLocaleDateString("en-US", {month:"short", day:"numeric", year:"numeric"});
+  }
 
   document.getElementById("exportBtn").addEventListener("click", function(){
-    var list = monthEntries();
-    if(!list.length){ toast("Nothing to export for this month"); return; }
-    var m = monthEl.value;
-    var monthName = new Date(m + "-02T00:00:00").toLocaleString("en-US", {month:"long", year:"numeric"});
+    if(!fromEl.value || !toEl.value){ toast("Pick a From and To date first"); return; }
+    var list = rangeEntries();
+    if(!list.length){ toast("Nothing to export for this period"); return; }
+    var from = fromEl.value, to = toEl.value;
+    if(from > to){ var t = from; from = to; to = t; }
+    var rangeName = niceDate(from) + " - " + niceDate(to);
     var wb = new ExcelJS.Workbook();
-    var ws = wb.addWorksheet(m);
+    var ws = wb.addWorksheet("Trips");
     ws.columns = [
       {key:"date",  width:12},
       {key:"f1",    width:24},
       {key:"c1",    width:14},
       {key:"f2",    width:24},
       {key:"c2",    width:14},
-      {key:"total", width:16}
+      {key:"total", width:16},
+      {key:"notes", width:36}
     ];
     var navy = "FF0F4C81", light = "FFF2F6FA", gray = "FFE9EEF3";
     var thin = {style:"thin", color:{argb:"FFB9C6D0"}};
@@ -358,15 +390,15 @@
     var money = '#,##0.00 "EGP"';
 
     // Title
-    ws.mergeCells("A1:F1");
+    ws.mergeCells("A1:G1");
     var title = ws.getCell("A1");
-    title.value = "Factory Trips - " + monthName;
+    title.value = "Factory Trips - " + rangeName;
     title.font = {bold:true, size:14, color:{argb:navy}};
     title.alignment = {horizontal:"center", vertical:"middle"};
     ws.getRow(1).height = 24;
 
     // Header
-    var header = ws.addRow(["Date","Factory 1","Cost 1","Factory 2","Cost 2","Day Total"]);
+    var header = ws.addRow(["Date","Factory 1","Cost 1","Factory 2","Cost 2","Day Total","Notes"]);
     header.height = 20;
     header.eachCell(function(cell){
       cell.font = {bold:true, color:{argb:"FFFFFFFF"}};
@@ -381,7 +413,7 @@
       var c1 = Number(e.cost1)||0, c2 = Number(e.cost2)||0;
       var day = c1 + c2;
       total += day;
-      var row = ws.addRow([e.date, e.factory1||"", c1, e.factory2||"", e.factory2 ? c2 : "", day]);
+      var row = ws.addRow([e.date, e.factory1||"", c1, e.factory2||"", e.factory2 ? c2 : "", day, e.notes||""]);
       row.eachCell(function(cell, col){
         cell.border = border;
         if(col === 3 || col === 5 || col === 6){
@@ -393,7 +425,7 @@
     });
 
     // Totals row
-    var trow = ws.addRow(["", "", "", "", "TOTAL", total]);
+    var trow = ws.addRow(["", "", "", "", "TOTAL", total, ""]);
     trow.height = 20;
     trow.eachCell(function(cell, col){
       cell.font = {bold:true};
@@ -409,7 +441,7 @@
       var blob = new Blob([buf], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "factory-trips-" + m + ".xlsx";
+      a.download = "factory-trips-" + from + "-to-" + to + ".xlsx";
       document.body.appendChild(a); a.click();
       setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
       toast("Excel exported");

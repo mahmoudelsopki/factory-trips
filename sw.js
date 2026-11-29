@@ -1,4 +1,4 @@
-var CACHE = "factory-trips-v5";
+var CACHE = "factory-trips-v6";
 var ASSETS = [
   "./",
   "index.html",
